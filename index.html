@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📊 영화 &lt;우리들&gt; 학습지 — 교사 대시보드</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --primary: #1a1a1a;
+    --accent: #c0392b;
+    --accent-soft: #d56156;
+    --green: #5a8a6b;
+    --gold: #c8941e;
+    --bg: #f5efe6;
+    --card: #ffffff;
+    --border: #e3d9c9;
+    --text: #1a1a1a;
+    --text-sub: #7a6f60;
+    --radius: 12px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Malgun Gothic', '맑은 고딕', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+  }
+
+  /* ── 잠금 화면 ── */
+  #lockScreen {
+    position: fixed;
+    inset: 0;
+    background: linear-gradient(135deg, #2c2c2c 0%, #1a1a1a 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+  }
+  .lock-box {
+    background: white;
+    border-radius: 16px;
+    padding: 40px 36px;
+    width: 320px;
+    text-align: center;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    border-top: 4px solid var(--accent);
+  }
+  .lock-box .lock-icon { font-size: 48px; margin-bottom: 12px; }
+  .lock-box h2 { font-size: 18px; margin-bottom: 4px; }
+  .lock-box p { font-size: 13px; color: var(--text-sub); margin-bottom: 20px; }
+  .lock-box input {
+    width: 100%;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 16px;
+    text-align: center;
+    letter-spacing: 4px;
+    outline: none;
+    font-family: inherit;
+    margin-bottom: 12px;
+  }
+  .lock-box input:focus { border-color: var(--accent); }
+  .lock-box button {
+    width: 100%;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.2s;
+  }
+  .lock-box button:hover { background: #a82e21; }
+  .lock-error { color: #e74c3c; font-size: 12px; margin-top: 8px; display: none; }
+
+  /* ── 대시보드 레이아웃 ── */
+  #dashboard { display: none; }
+
+  .top-bar {
+    background: linear-gradient(135deg, #2c2c2c 0%, #1a1a1a 100%);
+    color: white;
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 3px solid var(--accent);
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .top-bar h1 { font-size: 17px; }
+  .top-bar h1 .accent-text { color: #ff8a7a; }
+  .top-bar .right { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .top-bar .right .updated { opacity: 0.8; }
+
+  .ctrl-btn {
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.3);
+    color: white;
+    padding: 6px 14px;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 13px;
+    font-family: inherit;
+    transition: background 0.2s;
+  }
+  .ctrl-btn:hover { background: rgba(255,255,255,0.28); }
+  .ctrl-btn.active { background: var(--accent); border-color: var(--accent); }
+
+  .main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 20px 20px 40px;
+  }
+
+  /* ── 요약 카드 ── */
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  @media (max-width: 700px) { .summary-grid { grid-template-columns: repeat(2, 1fr); } }
+
+  .summary-card {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    text-align: center;
+    box-shadow: 0 2px 8px rgba(60,40,20,0.05);
+  }
+  .summary-card .s-icon { font-size: 28px; margin-bottom: 4px; }
+  .summary-card .s-value { font-size: 26px; font-weight: bold; color: var(--accent); }
+  .summary-card .s-label { font-size: 12px; color: var(--text-sub); margin-top: 2px; }
+
+  /* ── 섹션 제목 ── */
+  .section-title {
+    font-size: 15px;
+    font-weight: bold;
+    color: var(--primary);
+    margin: 24px 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* ── 첫인상 워드클라우드 ── */
+  .wordcloud-card {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 24px 20px;
+    border: 1px solid var(--border);
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px rgba(60,40,20,0.05);
+  }
+  .wordcloud-card h3 {
+    font-size: 14px; color: var(--primary); margin-bottom: 16px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .wordcloud {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    align-items: center;
+    justify-content: center;
+    min-height: 100px;
+    line-height: 1.4;
+  }
+  .word-item {
+    display: inline-block;
+    font-weight: bold;
+    transition: transform 0.2s;
+    cursor: default;
+  }
+  .word-item:hover { transform: scale(1.1); }
+  .word-count {
+    font-size: 11px;
+    color: var(--text-sub);
+    font-weight: normal;
+    vertical-align: super;
+  }
+
+  /* ── 차트 그리드 ── */
+  .chart-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  @media (max-width: 700px) { .chart-grid { grid-template-columns: 1fr; } }
+
+  .chart-card {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    border: 1px solid var(--border);
+    box-shadow: 0 2px 8px rgba(60,40,20,0.05);
+  }
+  .chart-card h3 {
+    font-size: 14px;
+    margin-bottom: 14px;
+    color: var(--primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .chart-wrap { position: relative; height: 240px; }
+
+  /* ── 주관식 답변 ── */
+  .answer-card {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    border: 1px solid var(--border);
+    margin-bottom: 16px;
+    box-shadow: 0 2px 8px rgba(60,40,20,0.05);
+  }
+  .answer-card h3 {
+    font-size: 14px;
+    color: var(--primary);
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .answer-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    padding: 6px 13px;
+    border: 1.5px solid var(--border);
+    border-radius: 20px;
+    background: white;
+    cursor: pointer;
+    font-size: 12px;
+    font-family: inherit;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .tab-btn:hover { border-color: var(--accent-soft); }
+  .tab-btn.active {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+  }
+
+  .answer-list { list-style: none; max-height: 360px; overflow-y: auto; }
+  .answer-list li {
+    padding: 10px 12px;
+    border-bottom: 1px solid #f3ede3;
+    font-size: 13px;
+    line-height: 1.6;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .answer-list li:last-child { border-bottom: none; }
+  .answer-tag {
+    background: var(--green);
+    color: white;
+    font-size: 11px;
+    padding: 2px 9px;
+    border-radius: 10px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .answer-tag.hidden-name { background: #b0a89a; }
+  .answer-text { flex: 1; }
+  .empty-msg {
+    text-align: center;
+    color: var(--text-sub);
+    padding: 30px;
+    font-size: 13px;
+  }
+
+  /* ── 로딩 ── */
+  .loading {
+    text-align: center;
+    padding: 40px;
+    color: var(--text-sub);
+    font-size: 14px;
+  }
+  .spinner {
+    display: inline-block;
+    width: 24px; height: 24px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── 전체 응답 테이블 ── */
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  th {
+    background: var(--primary);
+    color: white;
+    padding: 8px 10px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #f3ede3;
+    white-space: nowrap;
+  }
+  tr:hover td { background: #faf6ef; }
+  .chip {
+    display: inline-block;
+    background: var(--accent-light, #fce8e5);
+    color: var(--accent);
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+
+<!-- ── 잠금 화면 ── -->
+<div id="lockScreen">
+  <div class="lock-box">
+    <div class="lock-icon">🔒</div>
+    <h2>교사 대시보드</h2>
+    <p>영화 &lt;우리들&gt; 학습지 현황</p>
+    <input type="password" id="pwInput" placeholder="비밀번호" maxlength="20">
+    <button onclick="unlock()">입장하기</button>
+    <div class="lock-error" id="lockError">비밀번호가 올바르지 않습니다.</div>
+  </div>
+</div>
+
+<!-- ── 대시보드 ── -->
+<div id="dashboard">
+  <div class="top-bar">
+    <h1>📊 영화 &lt;<span class="accent-text">우리들</span>&gt; 학습지 — 현황 대시보드</h1>
+    <div class="right">
+      <span class="updated" id="lastUpdated">불러오는 중...</span>
+      <button class="ctrl-btn" id="anonBtn" onclick="toggleAnon()">🙈 이름 숨기기</button>
+      <button class="ctrl-btn" onclick="loadData()">🔄 새로고침</button>
+    </div>
+  </div>
+
+  <div class="main">
+
+    <!-- 요약 카드 -->
+    <div class="summary-grid">
+      <div class="summary-card">
+        <div class="s-icon">👥</div>
+        <div class="s-value" id="totalCount">0</div>
+        <div class="s-label">총 제출 인원</div>
+      </div>
+      <div class="summary-card">
+        <div class="s-icon">⏱️</div>
+        <div class="s-value" id="avgTime">-</div>
+        <div class="s-label">평균 소요시간</div>
+      </div>
+      <div class="summary-card">
+        <div class="s-icon">💝</div>
+        <div class="s-value" id="topChar">-</div>
+        <div class="s-label">가장 공감한 인물</div>
+      </div>
+      <div class="summary-card">
+        <div class="s-icon">⚖️</div>
+        <div class="s-value" id="topBlame">-</div>
+        <div class="s-label">가장 잘못했다 (1위)</div>
+      </div>
+    </div>
+
+    <!-- 첫인상 워드클라우드 -->
+    <div class="wordcloud-card">
+      <h3>💭 영화를 본 첫인상 (단어가 클수록 많이 나온 표현)</h3>
+      <div class="wordcloud" id="wordcloud">
+        <div class="empty-msg">데이터를 불러오는 중...</div>
+      </div>
+    </div>
+
+    <!-- 차트 영역 -->
+    <div class="section-title">📈 선택형 응답 분석</div>
+    <div class="chart-grid">
+      <div class="chart-card">
+        <h3>① 선이와 지아가 멀어진 가장 큰 이유 <span style="font-size:11px;color:var(--text-sub);">(정답 ①)</span></h3>
+        <div class="chart-wrap"><canvas id="q1Chart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>⑤ 나와 가장 닮은 인물</h3>
+        <div class="chart-wrap"><canvas id="q5Chart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>⑥ 누가 가장 잘못했나</h3>
+        <div class="chart-wrap"><canvas id="q6Chart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>⑨ 갈등을 어떻게 푸는 게 진짜 우정에 가까운가</h3>
+        <div class="chart-wrap"><canvas id="q9Chart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- 주관식 답변 -->
+    <div class="section-title">✍️ 서술형 답변 모아보기</div>
+    <div class="answer-card">
+      <div class="answer-tabs" id="answerTabs"></div>
+      <ul class="answer-list" id="answerList">
+        <li class="empty-msg">위 탭을 클릭하면 답변 목록이 표시됩니다.</li>
+      </ul>
+    </div>
+
+    <!-- 전체 응답 테이블 -->
+    <div class="answer-card">
+      <h3>📋 전체 응답 목록</h3>
+      <div class="table-wrap">
+        <table id="fullTable">
+          <thead>
+            <tr>
+              <th>제출 시각</th>
+              <th>학반</th>
+              <th>번호</th>
+              <th>이름</th>
+              <th>소요시간</th>
+              <th>닮은 인물</th>
+              <th>가장 잘못</th>
+              <th>갈등 해결</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody">
+            <tr><td colspan="8" class="empty-msg">데이터를 불러오는 중...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // ─────────────────────────────────────────────────
+  // ⚠️ 아래 두 값을 확인/수정하세요
+  const DASHBOARD_PASSWORD = '1234';            // 대시보드 비밀번호
+  const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw_74HId9XVQ-vnkkg19kbrxBRYUeEhXYn2gjqJZKW6JpF65DbiEYYuhGlpeJOJHBVp/exec';  // ← 학생용 HTML과 같은 GAS 배포 URL
+  // ─────────────────────────────────────────────────
+
+  let allData = [];
+  let anonMode = false;
+  let q1Chart, q5Chart, q6Chart, q9Chart;
+
+  // 선택형 라벨 매핑 (시트에 저장된 한글값 기준 → 차트 표시용 짧은 라벨)
+  const Q1_LABELS = {
+    '① 보라가 끼어들어 지아가 합류': '① 보라 합류',
+    '② 지아 가정형편 드러남': '② 가정형편',
+    '③ 선이가 비밀을 누설': '③ 비밀 누설',
+    '④ 학원 달라짐': '④ 학원 다름'
+  };
+  const Q9_LABELS = {
+    '제도(신고·처벌)로 해결': '제도로 해결',
+    '윤이처럼 계속 같이 놀기': '계속 같이 놀기',
+    '제3의 방법': '제3의 방법'
+  };
+
+  // 서술형 탭 정의
+  const TEXT_FIELDS = [
+    { key: 'firstImpression', label: '💭 첫인상' },
+    { key: 'q2', label: '② 선이의 마음' },
+    { key: 'q3', label: '③ 지아 고개' },
+    { key: 'q4', label: '④ 선이의 노력' },
+    { key: 'q5_reason', label: '⑤ 공감 이유' },
+    { key: 'q6_reason', label: '⑥ 잘못 이유' },
+    { key: 'q7', label: '⑦ 비밀 폭로' },
+    { key: 'q8', label: '⑧ 학폭 시나리오' },
+    { key: 'q9_reason', label: '⑨ 갈등 이유' },
+    { key: 'q10', label: '⑩ 우정 비유' },
+    { key: 'finalThought', label: '✓ 한줄소감' }
+  ];
+  let activeField = 'firstImpression';
+
+  // ── 잠금 해제 ──
+  function unlock() {
+    const pw = document.getElementById('pwInput').value;
+    if (pw === DASHBOARD_PASSWORD) {
+      document.getElementById('lockScreen').style.display = 'none';
+      document.getElementById('dashboard').style.display = 'block';
+      buildTabs();
+      loadData();
+    } else {
+      document.getElementById('lockError').style.display = 'block';
+      document.getElementById('pwInput').value = '';
+      document.getElementById('pwInput').focus();
+    }
+  }
+
+  // ── 데이터 불러오기 (JSONP) ──
+  function loadData() {
+    document.getElementById('lastUpdated').textContent = '불러오는 중...';
+    const old = document.getElementById('jsonpScript');
+    if (old) old.remove();
+
+    window.__dashboardCallback = function(json) {
+      allData = (json && json.data) ? json.data : [];
+      document.getElementById('lastUpdated').textContent =
+        '업데이트: ' + new Date().toLocaleTimeString('ko-KR');
+      renderAll();
+    };
+
+    const script = document.createElement('script');
+    script.id = 'jsonpScript';
+    script.src = APPS_SCRIPT_URL + '?action=getData&callback=__dashboardCallback&t=' + Date.now();
+    script.onerror = function() {
+      document.getElementById('lastUpdated').textContent = '⚠️ 불러오기 실패';
+    };
+    document.body.appendChild(script);
+  }
+
+  // ── 이름 숨기기 토글 ──
+  function toggleAnon() {
+    anonMode = !anonMode;
+    const btn = document.getElementById('anonBtn');
+    btn.textContent = anonMode ? '👁️ 이름 보이기' : '🙈 이름 숨기기';
+    btn.classList.toggle('active', anonMode);
+    showAnswers(activeField);
+    renderTable();
+  }
+
+  // ── 전체 렌더링 ──
+  function renderAll() {
+    const n = allData.length;
+    document.getElementById('totalCount').textContent = n;
+    if (n === 0) {
+      document.getElementById('avgTime').textContent = '-';
+      document.getElementById('topChar').textContent = '-';
+      document.getElementById('topBlame').textContent = '-';
+      renderWordcloud();
+      renderTable();
+      return;
+    }
+
+    // 평균 소요시간 (mm:ss → 초 평균 → mm:ss)
+    const secs = allData.map(toSeconds).filter(v => v > 0);
+    if (secs.length) {
+      const avg = Math.round(secs.reduce((a,b)=>a+b,0) / secs.length);
+      document.getElementById('avgTime').textContent =
+        Math.floor(avg/60) + ':' + String(avg%60).padStart(2,'0');
+    } else {
+      document.getElementById('avgTime').textContent = '-';
+    }
+
+    // 가장 공감한 인물
+    document.getElementById('topChar').textContent = topValue(allData.map(r => r.q5_char));
+    // 가장 잘못 1위
+    document.getElementById('topBlame').textContent = topValue(allData.map(r => r.q6_blame));
+
+    renderWordcloud();
+    renderQ1();
+    renderQ5();
+    renderQ6();
+    renderQ9();
+    showAnswers(activeField);
+    renderTable();
+  }
+
+  // mm:ss → 초
+  function toSeconds(r) {
+    const t = (r.elapsed || '').split(':');
+    if (t.length !== 2) return 0;
+    const m = parseInt(t[0]), s = parseInt(t[1]);
+    if (isNaN(m) || isNaN(s)) return 0;
+    return m*60 + s;
+  }
+
+  // 최빈값
+  function topValue(arr) {
+    const c = {};
+    arr.forEach(v => { if (v) c[v] = (c[v]||0)+1; });
+    let best = '-', max = 0;
+    for (const k in c) if (c[k] > max) { max = c[k]; best = k; }
+    return best;
+  }
+
+  // ── 첫인상 워드클라우드 ──
+  function renderWordcloud() {
+    const box = document.getElementById('wordcloud');
+    const counts = {};
+    allData.forEach(r => {
+      const raw = (r.firstImpression || '').trim();
+      if (!raw) return;
+      // 쉼표/공백/가운뎃점으로 분리
+      raw.split(/[,，·\s]+/).forEach(w => {
+        const word = w.trim();
+        if (word) counts[word] = (counts[word]||0) + 1;
+      });
+    });
+
+    const entries = Object.entries(counts).sort((a,b) => b[1]-a[1]);
+    if (!entries.length) {
+      box.innerHTML = '<div class="empty-msg">아직 제출된 첫인상이 없습니다.</div>';
+      return;
+    }
+
+    const maxCount = entries[0][1];
+    const palette = ['#c0392b','#d56156','#5a8a6b','#c8941e','#2c2c2c','#a82e21'];
+    box.innerHTML = entries.map((e, i) => {
+      const [word, cnt] = e;
+      // 16px ~ 48px 사이로 크기 결정
+      const size = 16 + Math.round((cnt / maxCount) * 32);
+      const color = palette[i % palette.length];
+      return `<span class="word-item" style="font-size:${size}px;color:${color};">${escHtml(word)}<span class="word-count">${cnt}</span></span>`;
+    }).join('');
+  }
+
+  // ── 차트 헬퍼 ──
+  function countBy(arr, mapping) {
+    const c = {};
+    arr.forEach(v => { if (v) c[v] = (c[v]||0)+1; });
+    const labels = [], data = [];
+    if (mapping) {
+      // 정해진 순서대로
+      Object.keys(mapping).forEach(k => {
+        labels.push(mapping[k]);
+        data.push(c[k] || 0);
+      });
+    } else {
+      for (const k in c) { labels.push(k); data.push(c[k]); }
+    }
+    return { labels, data };
+  }
+
+  function renderQ1() {
+    const { labels, data } = countBy(allData.map(r=>r.q1), Q1_LABELS);
+    if (q1Chart) q1Chart.destroy();
+    q1Chart = new Chart(document.getElementById('q1Chart'), {
+      type: 'bar',
+      data: { labels, datasets: [{ data,
+        backgroundColor: ['#5a8a6b','#d56156','#c8941e','#b0a89a'], borderRadius: 6 }] },
+      options: barOpts()
+    });
+  }
+
+  function renderQ5() {
+    const order = { '선이':'선이', '지아':'지아', '보라':'보라' };
+    const { labels, data } = countBy(allData.map(r=>r.q5_char), order);
+    if (q5Chart) q5Chart.destroy();
+    q5Chart = new Chart(document.getElementById('q5Chart'), {
+      type: 'doughnut',
+      data: { labels, datasets: [{ data,
+        backgroundColor: ['#c0392b','#5a8a6b','#c8941e'] }] },
+      options: donutOpts()
+    });
+  }
+
+  function renderQ6() {
+    const order = { '선이':'선이','지아':'지아','보라':'보라','셋다':'셋 다','아무도':'아무도 아님' };
+    const { labels, data } = countBy(allData.map(r=>r.q6_blame), order);
+    if (q6Chart) q6Chart.destroy();
+    q6Chart = new Chart(document.getElementById('q6Chart'), {
+      type: 'bar',
+      data: { labels, datasets: [{ data,
+        backgroundColor: ['#c0392b','#d56156','#c8941e','#5a8a6b','#b0a89a'], borderRadius: 6 }] },
+      options: barOpts()
+    });
+  }
+
+  function renderQ9() {
+    const { labels, data } = countBy(allData.map(r=>r.q9_method), Q9_LABELS);
+    if (q9Chart) q9Chart.destroy();
+    q9Chart = new Chart(document.getElementById('q9Chart'), {
+      type: 'doughnut',
+      data: { labels, datasets: [{ data,
+        backgroundColor: ['#2c2c2c','#5a8a6b','#c0392b'] }] },
+      options: donutOpts()
+    });
+  }
+
+  function barOpts() {
+    return {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { stepSize: 1, precision: 0 } } }
+    };
+  }
+  function donutOpts() {
+    return {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { font: { size: 12 } } } }
+    };
+  }
+
+  // ── 서술형 탭 ──
+  function buildTabs() {
+    const box = document.getElementById('answerTabs');
+    box.innerHTML = TEXT_FIELDS.map((f, i) =>
+      `<button class="tab-btn ${i===0?'active':''}" onclick="showAnswers('${f.key}', this)">${f.label}</button>`
+    ).join('');
+  }
+
+  function showAnswers(field, btn) {
+    activeField = field;
+    if (btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    const list = document.getElementById('answerList');
+    const answers = allData.filter(r => r[field] && r[field].trim() && r[field].trim() !== '(미작성)');
+
+    if (!answers.length) {
+      list.innerHTML = '<li class="empty-msg">아직 답변이 없습니다.</li>';
+      return;
+    }
+
+    list.innerHTML = answers.map(r => {
+      const tag = anonMode
+        ? `<span class="answer-tag hidden-name">${escHtml(r.classInfo||'')} ○○○</span>`
+        : `<span class="answer-tag">${escHtml(r.classInfo||'')} ${escHtml(r.name||'')}</span>`;
+      return `<li>${tag}<span class="answer-text">${escHtml(r[field])}</span></li>`;
+    }).join('');
+  }
+
+  // ── 전체 테이블 ──
+  function renderTable() {
+    const tbody = document.getElementById('tableBody');
+    if (!allData.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-msg">아직 제출된 데이터가 없습니다.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = allData.map(r => {
+      const name = anonMode ? '○○○' : escHtml(r.name||'');
+      const q9 = Q9_LABELS[r.q9_method] || r.q9_method || '-';
+      return `
+      <tr>
+        <td>${escHtml(r.timestamp||'')}</td>
+        <td>${escHtml(r.classInfo||'')}</td>
+        <td>${escHtml(r.number||'')}</td>
+        <td>${name}</td>
+        <td style="text-align:center;">${escHtml(r.elapsed||'-')}</td>
+        <td style="text-align:center;">${escHtml(r.q5_char||'-')}</td>
+        <td style="text-align:center;">${escHtml(r.q6_blame||'-')}</td>
+        <td style="text-align:center;">${escHtml(q9)}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  // ── 유틸 ──
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  document.getElementById('pwInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') unlock();
+  });
+</script>
+</body>
+</html>
